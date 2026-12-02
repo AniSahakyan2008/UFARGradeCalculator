@@ -1,0 +1,13 @@
+# .NET build outputs
+**/bin/
+**/obj/
+
+# Visual Studio user and workspace files
+.vs/
+*.user
+*.suo
+
+# Published output and temporary artifacts
+/publish/
+/TestResults/
+*.log

@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Grade Calculator Calculation Tests</title>
+</head>
+<body>
+  <h1>Grade Calculator automated tests</h1>
+  <p id="status">Tests are running in Chrome…</p>
+  <ol id="results"></ol>
+  <iframe id="calculator" title="Calculator integration test" hidden></iframe>
+  <script type="module">
+    import {
+      calculateSubjectPercentage,
+      calculateWeightedAverage,
+      getAcademicStatus,
+      getSubjectStatus
+    } from "./grade-calculations.js";
+
+    const results = document.getElementById("results");
+    let passedTests = 0;
+    let failedTests = 0;
+
+    function assert(condition, message) {
+      if (!condition) throw new Error(message);
+    }
+
+    function equal(actual, expected, message) {
+      assert(Object.is(actual, expected), `${message}; expected ${expected}, got ${actual}`);
+    }
+
+    function test(name, action) {
+      try {
+        action();
+        passedTests += 1;
+        results.insertAdjacentHTML("beforeend", `<li>PASS: ${name}</li>`);
+      } catch (error) {
+        failedTests += 1;
+        results.insertAdjacentHTML("beforeend", `<li>FAIL: ${name} — ${error.message}</li>`);
+      }
+    }
+
+    const subjects = Array.from({ length: 18 }, (_, index) => ({ id: `subject-${index}`, ects: 1 }));
+    const gradeMap = values => Object.fromEntries(subjects.map((subject, index) => [subject.id, values[index]]));
+
+    test("8/20 gives an independent individual percentage of 40%", () => {
+      equal(calculateSubjectPercentage(8), 40, "subject percent");
+    });
+
+    test("Block 1 uses ECTS weights and produces 162/13 = 12.46/20 (62.31%)", () => {
+      const average = calculateWeightedAverage([
+        { value: 8, weight: 6 },
+        { value: 15, weight: 4 },
+        { value: 18, weight: 3 }
+      ]);
+      equal(average, 162 / 13, "weighted block average");
+      equal(Number(calculateSubjectPercentage(average).toFixed(2)), 62.31, "block percent");
+    });
+
+    test("one grade of 9 fails even when the average is greater than 10", () => {
+      const values = Array(18).fill(15);
+      values[0] = 9;
+      const grades = gradeMap(values);
+      equal(getAcademicStatus(subjects, grades), "FAIL", "academic status");
+      assert(calculateWeightedAverage(subjects.map(subject => ({ value: grades[subject.id], weight: 1 }))) > 10, "average should be greater than 10");
+    });
+
+    test("all grades of exactly 10 pass with a 10/20 average", () => {
+      const grades = gradeMap(Array(18).fill(10));
+      equal(getAcademicStatus(subjects, grades), "PASS", "academic status");
+      equal(calculateWeightedAverage(subjects.map(subject => ({ value: grades[subject.id], weight: 1 }))), 10, "average");
+      equal(getSubjectStatus(10), "pass", "individual status");
+    });
+
+    test("all maximum grades produce 20/20, 100%, and PASS", () => {
+      const grades = gradeMap(Array(18).fill(20));
+      equal(getAcademicStatus(subjects, grades), "PASS", "academic status");
+      equal(calculateWeightedAverage(subjects.map(subject => ({ value: grades[subject.id], weight: 1 }))), 20, "average");
+      equal(calculateSubjectPercentage(20), 100, "percentage");
+    });
+
+    test("empty/invalid grades produce an incomplete result without NaN", () => {
+      equal(calculateWeightedAverage([]), null, "empty average");
+      equal(calculateSubjectPercentage(undefined), null, "empty percentage");
+      equal(getAcademicStatus(subjects, {}), "PENDING", "empty status");
+      equal(getSubjectStatus(21), "pending", "invalid grade status");
+    });
+
+    test("weighted averages update when one grade changes", () => {
+      const weights = [6, 4, 3];
+      const initial = [12, 12, 12];
+      const updated = [8, 12, 12];
+      const firstAverage = calculateWeightedAverage(initial.map((value, index) => ({ value, weight: weights[index] })));
+      const changedAverage = calculateWeightedAverage(updated.map((value, index) => ({ value, weight: weights[index] })));
+      equal(firstAverage, 12, "initial average");
+      equal(changedAverage, 132 / 13, "updated average");
+      equal(calculateSubjectPercentage(updated[0]), 40, "updated subject percent");
+    });
+
+    const storageKey = "semester-grade-calculator-v1";
+    const originalGrades = localStorage.getItem(storageKey);
+    localStorage.removeItem(storageKey);
+    const frame = document.getElementById("calculator");
+
+    function runUiTests() {
+      const app = frame.contentWindow;
+      const doc = app.document;
+      const get = id => doc.getElementById(id);
+      const gradeInput = id => doc.querySelector(`[data-subject="${id}"]`);
+      const block = id => doc.querySelector(`[data-block="${id}"]`);
+      const semesterAverage = id => doc.querySelector(`[data-semester-average="${id}"]`);
+      const setGrade = (id, value) => {
+        const input = gradeInput(id);
+        input.value = String(value);
+        input.dispatchEvent(new app.Event("input", { bubbles: true }));
+      };
+      const setAllGrades = value => {
+        for (const input of doc.querySelectorAll(".grade-input")) {
+          input.value = String(value);
+          input.dispatchEvent(new app.Event("input", { bubbles: true }));
+        }
+      };
+      const formatValue = (element, expected, description) => assert(element.textContent.includes(expected), `${description}; expected to include ${expected}, got ${element.textContent}`);
+
+      test("browser integration starts incomplete with blank fields and no invalid arithmetic", () => {
+        equal(get("decision-badge").textContent, "PENDING", "initial decision");
+        equal(get("annual-average").textContent, "—", "initial annual average");
+        equal(doc.querySelector('[data-subject-percentage="mathematics-1"]').textContent, "—", "empty subject percentage");
+        assert(!doc.body.innerText.includes("NaN") && !doc.body.innerText.includes("Infinity"), "page must not display NaN or Infinity");
+      });
+
+      test("browser displays 8/20 as 40.00% and Block 1 as 162/13", () => {
+        setGrade("mathematics-1", 8);
+        setGrade("analytic-geometry", 15);
+        setGrade("descriptive-statistics", 18);
+        equal(doc.querySelector('[data-subject-percentage="mathematics-1"]').textContent, "40.00%", "individual percentage");
+        const blockAverage = block(1).querySelector("[data-block-average]");
+        formatValue(blockAverage, "12.46 / 20", "Block 1 average");
+        formatValue(blockAverage, "62.31%", "Block 1 percentage");
+        formatValue(blockAverage, "Coefficient 13 ECTS", "Block 1 coefficient");
+      });
+
+      test("one failed subject forces FAIL despite a high average", () => {
+        setAllGrades(15);
+        setGrade("mathematics-1", 9);
+        equal(get("decision-badge").textContent, "FAIL", "overall result");
+        assert(get("decision-text").textContent.includes("14.40 / 20"), "high overall average should still be displayed separately");
+      });
+
+      test("all subjects at 10 pass, and A1/A2 are independently weighted", () => {
+        setAllGrades(10);
+        setGrade("mathematics-1", 20);
+        equal(get("decision-badge").textContent, "PASS", "overall result");
+        formatValue(semesterAverage("A1"), "12.00 / 20", "A1 average");
+        formatValue(semesterAverage("A2"), "10.00 / 20", "A2 average");
+        formatValue(get("annual-average"), "11.00 / 20", "annual average");
+      });
+
+      test("all maximum grades display 20/20 and 100%", () => {
+        setAllGrades(20);
+        equal(get("decision-badge").textContent, "PASS", "overall result");
+        formatValue(get("annual-average"), "20.00 / 20", "annual average");
+        formatValue(get("annual-average"), "100.00%", "annual percentage");
+      });
+
+      test("a grade change immediately updates percentage, block, semester, year, and status", () => {
+        setAllGrades(12);
+        setGrade("mathematics-1", 8);
+        equal(doc.querySelector('[data-subject-percentage="mathematics-1"]').textContent, "40.00%", "subject percent");
+        formatValue(block(1).querySelector("[data-block-average]"), "10.15 / 20", "block average");
+        formatValue(semesterAverage("A1"), "11.20 / 20", "A1 average");
+        formatValue(get("annual-average"), "11.60 / 20", "annual average");
+        equal(get("decision-badge").textContent, "FAIL", "overall status");
+      });
+
+      test("invalid grades clear prior values and do not produce PASS or NaN", () => {
+        const input = gradeInput("mathematics-1");
+        input.value = "21";
+        input.dispatchEvent(new app.Event("input", { bubbles: true }));
+        equal(input.getAttribute("aria-invalid"), "true", "invalid marker");
+        equal(get("decision-badge").textContent, "PENDING", "decision after invalidating the last failed subject");
+        equal(get("annual-average").textContent, "—", "annual average after invalid input");
+        assert(!doc.body.innerText.includes("NaN") && !doc.body.innerText.includes("Infinity"), "page must not display NaN or Infinity");
+      });
+
+      test("all eight blocks display their configured coefficients", () => {
+        const blocks = [...doc.querySelectorAll("[data-block-average]")];
+        equal(blocks.length, 8, "block count");
+        const coefficients = blocks.map(element => Number(element.textContent.match(/Coefficient (\d+) ECTS/)[1]));
+        blocks.forEach((element, index) => {
+          const subjectEcts = [...element.closest(".block").querySelectorAll(".subject-coef")]
+            .reduce((sum, subject) => sum + Number.parseInt(subject.textContent, 10), 0);
+          equal(subjectEcts, coefficients[index], `block ${index + 1} coefficient vs subject ECTS`);
+        });
+        equal(coefficients.slice(0, 4).reduce((sum, value) => sum + value, 0), 30, "A1 coefficient total");
+        equal(coefficients.slice(4).reduce((sum, value) => sum + value, 0), 30, "A2 coefficient total");
+      });
+    }
+
+    frame.addEventListener("load", () => {
+      try {
+        runUiTests();
+      } catch (error) {
+        failedTests += 1;
+        results.insertAdjacentHTML("beforeend", `<li>FAIL: Browser integration — ${error.message}</li>`);
+      } finally {
+        if (originalGrades === null) localStorage.removeItem(storageKey);
+        else localStorage.setItem(storageKey, originalGrades);
+        document.getElementById("status").textContent = `${passedTests} passed, ${failedTests} failed`;
+        document.documentElement.dataset.testsComplete = "true";
+        document.documentElement.dataset.testsFailed = String(failedTests);
+      }
+    }, { once: true });
+
+    frame.src = `/?calculation-tests=${Date.now()}`;
+  </script>
+</body>
+</html>
