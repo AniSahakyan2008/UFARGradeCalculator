@@ -6,4 +6,8 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <ItemGroup>
+    <Compile Remove="GradeCalculator_GitHub_Ready1/**/*.cs" />
+  </ItemGroup>
+
 </Project>

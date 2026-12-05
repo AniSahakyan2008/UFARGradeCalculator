@@ -14,6 +14,8 @@ dotnet run --project .\GradeCalculator.csproj --no-launch-profile
 
 Open <http://localhost:5080>. Grades are stored in the browser's local storage on that device. Use **Clear all grades** to remove them.
 
+You can also open `wwwroot/index.html` directly from a downloaded folder; the page and its classic JavaScript file are designed to work without a web server.
+
 ## Project layout
 
 - `Program.cs` — ASP.NET Core host and static-file setup.

@@ -17,6 +17,8 @@ dotnet run --project .\GradeCalculator.csproj --no-launch-profile
 
 Open <http://localhost:5080> in Chrome. Keep the terminal and application running while using the page. Press Ctrl+C in the terminal to stop it. Grades are stored in the browser's local storage on this device.
 
+You can also open `wwwroot/index.html` directly from a downloaded folder; the calculator page uses a regular script so its semester cards still load without a web server. The separate browser test page still requires the app to be running at `http://localhost:5080`.
+
 To build and publish a Release version:
 
 ```powershell

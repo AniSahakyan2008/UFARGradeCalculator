@@ -176,12 +176,38 @@
     <div class="js-fallback" id="js-fallback" role="alert" hidden><strong>Grade entry did not load.</strong> If this message stays visible, enable JavaScript and reload the page. You can also open <code>SemesterGradeCalculator.html</code> directly in your browser; no C# compiler is needed.</div>
     <div class="semesters" id="semesters"></div>
     <p class="footer-note">Grades are saved in this browser on this device. Semester and annual averages include only evaluated subjects; the annual average appears only after all 18 subject grades are entered. A grade of exactly 10/20 is a pass. The original name of the A2 3-ECTS subject was not included in the supplied details, so it is identified as a placeholder.</p>
-    <p class="footer-note"><a href="/ai-assistance.html">About the AI assistance used for this project</a></p>
+    <p class="footer-note"><a href="ai-assistance.html">About the AI assistance used for this project</a></p>
     <div class="storage-warning" id="storage-warning" role="alert"></div>
   </main>
 
-  <script type="module">
-    import { calculateSubjectPercentage, calculateWeightedAverage, getAcademicStatus, getSubjectStatus, MAX_GRADE } from "./grade-calculations.js";
+  <script>
+    const MAX_GRADE = 20;
+    const PASSING_GRADE = 10;
+
+    function calculateSubjectPercentage(grade) {
+      if (!Number.isFinite(grade) || grade < 0 || grade > MAX_GRADE) return null;
+      return (grade / MAX_GRADE) * 100;
+    }
+
+    function calculateWeightedAverage(items) {
+      const validItems = items.filter(item => Number.isFinite(item.value) && Number.isFinite(item.weight) && item.weight > 0);
+      if (validItems.length === 0) return null;
+      const totalWeight = validItems.reduce((sum, item) => sum + item.weight, 0);
+      if (!Number.isFinite(totalWeight) || totalWeight <= 0) return null;
+      const weightedTotal = validItems.reduce((sum, item) => sum + item.value * item.weight, 0);
+      return Number.isFinite(weightedTotal) ? weightedTotal / totalWeight : null;
+    }
+
+    function getSubjectStatus(grade) {
+      if (!Number.isFinite(grade) || grade < 0 || grade > MAX_GRADE) return "pending";
+      return grade >= PASSING_GRADE ? "pass" : "fail";
+    }
+
+    function getAcademicStatus(subjects, grades) {
+      const statuses = subjects.map(subject => getSubjectStatus(grades[subject.id]));
+      if (statuses.includes("fail")) return "FAIL";
+      return statuses.includes("pending") ? "PENDING" : "PASS";
+    }
 
     const semesters = [
       {
